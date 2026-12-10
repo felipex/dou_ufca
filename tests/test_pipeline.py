@@ -240,3 +240,24 @@ def test_portaria_com_varios_concursos_nao_funde_grupos():
     assert atos[0]["grupo"] == "001/2025" and atos[1]["grupo"] == "002/2025"  # não fundiu
     assert atos[2]["grupo"] is None
     assert [p["_grupo"] for p in atos[2]["pessoas"]] == ["001/2025", "002/2025", "002/2025"]
+
+
+def test_importar_jsonl_dos_pdfs(tmp_path):
+    import json
+    montar_zips(tmp_path)
+    db = tmp_path / "t.db"
+    filtrar.executar((2014, 1), (2026, 12), ("S02", "S03"), tmp_path, db_path=db)
+    base = {"secao": "DO3", "tipo_artigo": "Edital", "orgao": UFCA, "emissor_ufca": 1, "arquivo_origem": "x.pdf"}
+    jsonl = tmp_path / "ufca_pdf_2019.jsonl"
+    jsonl.write_text("\n".join(json.dumps(base | r, ensure_ascii=False) for r in [
+        # mesma matéria que já veio do XML (só muda caixa/pontuação): é pulada
+        {"chave": "pdf:a:001", "data_pub": "2019-05-03", "identifica": "EDITAL Nº 12, de 2 de maio de 2019", "texto": "..."},
+        # matéria só do PDF: entra e fica para o classificar
+        {"chave": "pdf:a:002", "data_pub": "2018-05-03", "secao": "DO3E", "identifica": "EDITAL Nº 7, DE 2 DE MAIO DE 2018",
+         "texto": "Concurso público para Assistente em Administração."},
+    ]), encoding="utf-8")
+    assert filtrar.importar_jsonl([jsonl], db_path=db) == 1
+    con = conectar(db)
+    assert tuple(con.execute("SELECT secao, relevante FROM materias WHERE chave='pdf:a:002'").fetchone()) == ("DO3E", None)
+    classificar.executar(db_path=db)
+    assert con.execute("SELECT relevante FROM materias WHERE chave='pdf:a:002'").fetchone()[0] == 1

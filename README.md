@@ -77,6 +77,41 @@ Se o download automático não encontrar os links (o portal muda o HTML de vez e
 `S02MMAAAA.zip` / `S03MMAAAA.zip` manualmente para `dados/zips/` e rode `filtrar`. Também aceita os ZIPs
 diários do INLABS (`AAAA-MM-DD-DO3.zip`).
 
+### 2b. Períodos sem XML: PDFs completos (2015 em diante)
+
+Quando nem a Base de Dados nem o INLABS cobrem o período, `baixar_pdf.py` baixa os PDFs completos das Seções 2 e 3
+pela "Leitura do Jornal" (pesquisa.in.gov.br) e recorta as matérias da UFCA. Os PDFs completos existem a partir de
+~fev/2015; antes disso, só o visualizador página a página (com CAPTCHA).
+
+O script é independente do projeto: copie só `baixar_pdf.py` para outra máquina (precisa do `uv` e, para recortar,
+do `pdftotext`, do pacote poppler-utils) e divida os anos entre as máquinas:
+
+```bash
+uv run baixar_pdf.py 2015 --recortar --apagar-pdf          # máquina A
+uv run baixar_pdf.py 2016 2017 --recortar --apagar-pdf     # máquina B
+```
+
+Também dá para separar as fases: primeiro só baixar, depois recortar (sem internet) e apagar:
+
+```bash
+uv run baixar_pdf.py 2018                         # só baixa os PDFs para dados/pdfs/
+uv run baixar_pdf.py --so-recortar --apagar-pdf   # recorta todos os PDFs da pasta e apaga cada um
+uv run baixar_pdf.py 2018 --so-recortar           # ou só os de 2018, mantendo os PDFs
+```
+
+Cada máquina devolve só `dados/pdfs/ufca_pdf_<período>.jsonl` (pequeno). Rodar de novo continua de onde parou:
+PDF já presente na pasta não é baixado de novo e `recortados.txt` lista o que já foi recortado. Traga os JSONL
+para cá e importe:
+
+```bash
+uv run pipeline.py importar-pdf ufca_pdf_*.jsonl   # pula o que já veio do XML
+uv run pipeline.py classificar
+```
+
+Limitações: o recorte pega só os blocos emitidos pela UFCA (não as menções em atos de outros órgãos, como
+aproveitamento de aprovados) e, às vezes, a continuação de uma matéria de outro órgão cai dentro do bloco da UFCA.
+O download é lento (~0,25 MB/s por conexão); PDFs de 2015 têm ~5 MB/dia, os de 2026, ~80 MB/dia.
+
 ### 3. Extração: a única etapa com LLM
 
 ```bash

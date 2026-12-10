@@ -3,6 +3,7 @@
   uv run pipeline.py baixar   --de 2014-01 --ate 2014-12
   uv run pipeline.py baixar   --fonte inlabs --de 2026-11 --ate 2026-11          # ZIPs diários (login no .env)
   uv run pipeline.py filtrar  --de 2014-01 --apagar-zips
+  uv run pipeline.py importar-pdf dados/pdfs/ufca_pdf_*.jsonl                 # matérias recortadas dos PDFs
   uv run pipeline.py classificar
   uv run pipeline.py extrair  --publico TAE --limite 20                       # teste pequeno (provedor do .env)
   uv run pipeline.py extrair  --publico docente --provedor openrouter
@@ -36,6 +37,9 @@ def main():
     p.add_argument("--secoes", nargs="+", default=list(config.SECOES_PADRAO))
     p.add_argument("--origem", default=str(config.DIR_ZIPS))
     p.add_argument("--apagar-zips", action="store_true")
+
+    p = sub.add_parser("importar-pdf", help="importa os JSONL gerados por baixar_pdf.py --recortar")
+    p.add_argument("arquivos", nargs="+")
 
     p = sub.add_parser("classificar")
     p.add_argument("--refazer", action="store_true")
@@ -72,6 +76,8 @@ def main():
     elif a.cmd == "filtrar":
         import filtrar; from pathlib import Path
         filtrar.executar(de, ate, secoes, Path(a.origem), apagar_zips=a.apagar_zips)
+    elif a.cmd == "importar-pdf":
+        import filtrar; filtrar.importar_jsonl(a.arquivos)
     elif a.cmd == "classificar":
         import classificar; classificar.executar(refazer=a.refazer)
     elif a.cmd == "extrair":

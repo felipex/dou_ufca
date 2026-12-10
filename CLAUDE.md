@@ -43,6 +43,11 @@ Etapas independentes, cada uma num módulo com `executar(...)`, ligadas por um �
    `AAAA-MM-DD-DO{2,3}[E].zip`. Arquivo inexistente não dá 404 (vem HTML ou "Request Rejected" do firewall), por
    isso `inlabs_listar_dia` lê antes a página do dia (`index.php?p=AAAA-MM-DD`) e só baixa o que ela lista.
    O INLABS só guarda os últimos ~4 meses.
+   **`baixar_pdf.py`** (script avulso, PEP 723, sem imports do projeto: é copiado para outras máquinas) baixa os PDFs
+   completos via pesquisa.in.gov.br (links assinados, obtidos dia a dia; nomes antigos `DO3_2015_03_10.pdf`, atuais
+   `2026_10_20_ASSINADO_do3.pdf`) e, com `--recortar`, extrai os blocos "UNIVERSIDADE FEDERAL DO CARIRI" via
+   `pdftotext -raw` (o modo padrão mistura colunas) para JSONL; `pipeline.py importar-pdf` (`filtrar.importar_jsonl`)
+   grava em `materias` com chave `pdf:...`, pulando o que o XML já trouxe.
 2. **`filtrar.py`**: varre os XMLs dos ZIPs com pré-filtro em bytes (`BYTES_PREFILTRO`) antes de parsear com lxml;
    guarda na tabela `materias` as que mencionam a UFCA (`emissor_ufca=1` quando `artCategory` é da UFCA).
    `arquivos_processados` evita reprocessar ZIPs. Também aceita ZIPs diários do INLABS (`AAAA-MM-DD-DO3.zip`);

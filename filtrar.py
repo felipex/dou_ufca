@@ -137,3 +137,31 @@ def executar(de, ate, secoes, origem: Path = config.DIR_ZIPS, db_path=None, apag
         if apagar_zips:
             p.unlink()
     print(f"Total novo: {total}. Na base: {con.execute('SELECT COUNT(*) FROM materias').fetchone()[0]}")
+
+
+def importar_jsonl(arquivos, db_path=None) -> int:
+    """Importa matérias recortadas dos PDFs por baixar_pdf.py --recortar (um JSON por linha).
+    Pula a matéria se o XML do mesmo dia/seção já trouxe uma com a mesma identificação (XML é melhor)."""
+    import json
+
+    con = conectar(db_path)
+    norm = lambda s: re.sub(r"\W+", "", (s or "").upper())
+    xml = {(r["data_pub"], r["secao"].rstrip("E"), norm(r["identifica"]))
+           for r in con.execute("SELECT data_pub, secao, identifica FROM materias WHERE chave NOT LIKE 'pdf:%'")}
+    novas = puladas = 0
+    for arq in arquivos:
+        for linha in Path(arq).read_text(encoding="utf-8").splitlines():
+            if not linha.strip():
+                continue
+            m = json.loads(linha)
+            if (m["data_pub"], m["secao"].rstrip("E"), norm(m["identifica"])) in xml:
+                puladas += 1
+                continue
+            con.execute(SQL_UPSERT, [m.get(c) for c in COLS])
+            novas += 1
+        con.execute("INSERT OR REPLACE INTO arquivos_processados VALUES (?,?,?,?)",
+                    (Path(arq).name, Path(arq).stat().st_size, novas, datetime.now().isoformat(timespec="seconds")))
+    con.commit()
+    print(f"{novas} matérias importadas dos PDFs, {puladas} puladas (já vieram do XML). "
+          f"Na base: {con.execute('SELECT COUNT(*) FROM materias').fetchone()[0]}")
+    return novas
