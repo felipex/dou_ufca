@@ -4,7 +4,8 @@ Agrupamento: todo edital citado junto com outro na mesma matéria vai para o mes
 "concurso" (union-find). Ex.: a homologação 030/2019 cita o 012/2019; a portaria de
 nomeação cita os dois → os três atos caem no mesmo grupo.
 
-Cruzamento aprovado × nomeado: nome normalizado (sem acento, maiúsculas) dentro do
+Cruzamento aprovado × nomeado: matrícula SIAPE, se o aprovado já tiver; CPF (dígitos do meio)
++ nome parecido; senão nome normalizado (sem acento, maiúsculas) dentro do
 mesmo grupo; se não achar, fuzzy (rapidfuzz) no grupo; por fim, nome exato em qualquer grupo.
 """
 import json
@@ -15,11 +16,12 @@ from rapidfuzz import fuzz
 
 import config
 from db import conectar
-from util import normaliza_nome, normaliza_ref
+from util import cpf_meio, normaliza_cpf, normaliza_nome, normaliza_ref, normaliza_siape
 
 TIPOS_RESULTADO = {"homologacao_resultado", "resultado_parcial"}
 TIPOS_NOMEACAO = {"nomeacao", "tornar_sem_efeito", "contratacao_substituto"}
 LIMIAR_FUZZY = 92
+LIMIAR_FUZZY_CPF = 70  # com os dígitos do CPF batendo, basta nome razoavelmente parecido
 
 
 class UniaoBusca:
@@ -78,6 +80,12 @@ def agrupar(atos: list[dict]) -> None:
     for a in atos:
         nos = ([a["edital_proprio"]] if a["edital_proprio"] else []) + a["refs"]
         a["grupo"] = uf.achar(nos[0]) if nos else None
+    # pessoa com edital próprio informado vai para o grupo desse edital, se ele aparece em algum ato
+    # (sem unir grupos: uma portaria pode nomear gente de concursos diferentes)
+    for a in atos:
+        for p in a["pessoas"]:
+            ref = normaliza_ref(p.get("edital_concurso"))
+            p["_grupo"] = uf.achar(ref) if ref and ref in uf.pai else a["grupo"]
 
 
 def montar_tabelas(atos: list[dict]) -> dict[str, pd.DataFrame]:
@@ -89,8 +97,9 @@ def montar_tabelas(atos: list[dict]) -> dict[str, pd.DataFrame]:
     for a in atos:
         for p in a["pessoas"]:
             linha = {
-                "grupo": a["grupo"], "nome": p.get("nome"), "nome_norm": normaliza_nome(p.get("nome")),
-                "cargo": p.get("cargo"), "area_ou_lotacao": p.get("area_ou_lotacao"),
+                "grupo": p.get("_grupo", a["grupo"]), "nome": p.get("nome"), "nome_norm": normaliza_nome(p.get("nome")),
+                "siape": normaliza_siape(p.get("siape")), "cpf": normaliza_cpf(p.get("cpf")), "cargo": p.get("cargo"), "nivel_classe": p.get("nivel_classe"),
+                "edital_concurso": normaliza_ref(p.get("edital_concurso")), "area_ou_lotacao": p.get("area_ou_lotacao"),
                 "classificacao": p.get("classificacao"), "modalidade": p.get("modalidade"),
                 "publico": a["publico"], "data_pub": a["data_pub"], "ato": a["identifica"],
                 "url_pdf": a["url_pdf"], "chave": a["chave"],
@@ -117,13 +126,26 @@ def montar_tabelas(atos: list[dict]) -> dict[str, pd.DataFrame]:
 def cruzar(df_apr: pd.DataFrame, df_nom: pd.DataFrame) -> pd.DataFrame:
     if df_apr.empty:
         return df_apr
-    por_grupo, por_nome = defaultdict(list), defaultdict(list)
+    por_grupo, por_nome, por_siape, por_cpf = (defaultdict(list) for _ in range(4))
     for _, n in df_nom.iterrows():
         por_grupo[n["grupo"]].append(n)
         por_nome[n["nome_norm"]].append(n)
+        if isinstance(n.get("siape"), str):
+            por_siape[n["siape"]].append(n)
+        if meio := cpf_meio(n.get("cpf") if isinstance(n.get("cpf"), str) else None):
+            por_cpf[meio].append(n)
     linhas = []
     for _, a in df_apr.iterrows():
-        cand, metodo = [n for n in por_grupo.get(a["grupo"], []) if n["nome_norm"] == a["nome_norm"]], "exato_grupo"
+        cand, metodo = [], None
+        if isinstance(a.get("siape"), str):  # aprovado que já é servidor: a matrícula é mais confiável que o nome
+            cand, metodo = por_siape.get(a["siape"], []), "siape"
+        meio = cpf_meio(a.get("cpf") if isinstance(a.get("cpf"), str) else None)
+        if not cand and meio:  # CPF (mascarado só mostra 6 dígitos): exige também nome parecido
+            cand = [n for n in por_cpf.get(meio, [])
+                    if fuzz.token_sort_ratio(n["nome_norm"], a["nome_norm"]) >= LIMIAR_FUZZY_CPF]
+            metodo = "cpf"
+        if not cand:
+            cand, metodo = [n for n in por_grupo.get(a["grupo"], []) if n["nome_norm"] == a["nome_norm"]], "exato_grupo"
         if not cand:
             cand = [n for n in por_grupo.get(a["grupo"], [])
                     if fuzz.token_sort_ratio(n["nome_norm"], a["nome_norm"]) >= LIMIAR_FUZZY]

@@ -67,7 +67,9 @@ class LLMFalso:
         if "PORTARIA Nº 500" in prompt:
             return AtoExtraido(tipo_ato="nomeacao", publico="TAE", editais_referenciados=["12/2019", "30/2019"],
                                pessoas=[Pessoa(nome="Maria da Silva", cargo="Assistente em Administração",
-                                               documento_ato="Portaria 500/2019")], resumo="Nomeação")
+                                               documento_ato="Portaria 500/2019", siape="1.208.083",
+                                               nivel_classe="Nível D", edital_concurso="Edital nº 12/2019")],
+                               resumo="Nomeação")
         return AtoExtraido(tipo_ato="edital_abertura", publico="TAE", edital_proprio="12/2019",
                            cargos=["Assistente em Administração"], vagas_total=2, resumo="Abertura")
 
@@ -100,6 +102,9 @@ def test_ponta_a_ponta(tmp_path):
     cruz = tab["aprovados_x_nomeacao"].set_index("nome")
     assert bool(cruz.loc["MARIA DA SILVA", "nomeado_ou_contratado"]) is True
     assert bool(cruz.loc["JOSÉ SOUZA", "nomeado_ou_contratado"]) is False
+    nom = tab["nomeacoes"].iloc[0]
+    assert (nom["siape"], nom["nivel_classe"], nom["edital_concurso"], nom["grupo"]) == \
+        ("1208083", "Nível D", "012/2019", "012/2019")
     conc = tab["concursos"]
     assert len(conc) == 1 and conc.iloc[0]["edital_abertura"] == "012/2019" and conc.iloc[0]["n_nomeados"] == 1
     assert (tmp_path / "saida" / "ufca_concursos.xlsx").exists()
@@ -172,3 +177,38 @@ def test_nomeacao_cargo_em_comissao_nao_e_concurso():
                 "Administração. Designar BELTRANO para a função de Chefe, código FG-01.")
     c = classificar.classificar("PORTARIA Nº 500", "", concurso, "Portaria")
     assert c["relevante"] == 1 and c["tipo_ato_regra"] == "nomeacao"
+
+
+def test_vinculo_por_edital_da_pessoa_e_siape():
+    from util import normaliza_siape
+    assert normaliza_siape("SIAPE: 0.261.137") == "261137" and normaliza_siape(None) is None
+    from util import cpf_meio, normaliza_cpf
+    assert normaliza_cpf("CPF nº ***.123.456-**") == "***.123.456-**"
+    assert normaliza_cpf("12345678901") == "123.456.789-01" and cpf_meio("123.456.789-01") == "456789"
+    assert cpf_meio("XXX.456.789-XX") == "456789" and cpf_meio(None) is None
+
+    def ato(chave, tipo, proprio, refs, pessoas):
+        return {"chave": chave, "data_pub": "2020-01-0" + chave, "secao": "DO2", "identifica": chave, "url_pdf": "",
+                "emissor_ufca": 1, "tipo_ato": tipo, "publico": "TAE", "edital_proprio": proprio, "refs": refs,
+                "cargos": [], "vagas_total": None, "pessoas": pessoas, "resumo": "", "extraido_llm": True}
+
+    atos = [
+        ato("1", "homologacao_resultado", "030/2019", ["012/2019"], [{"nome": "ANA LIMA", "cargo": "X"}]),
+        ato("4", "homologacao_resultado", "050/2015", ["045/2015"],
+            [{"nome": "CARLOS ANTONIO PEREIRA", "cargo": "Z", "cpf": "***.456.789-**"}]),
+        ato("5", "nomeacao", None, ["045/2015"],  # nome abreviado, mas CPF completo bate com o mascarado
+            [{"nome": "Carlos A. Pereira", "cpf": "123.456.789-01"}]),
+        ato("2", "homologacao_resultado", "040/2019", ["020/2019"],
+            [{"nome": "BIA SOUSA", "cargo": "Y", "siape": "777"}]),  # aprovada que já é servidora
+        # uma portaria nomeia gente dos dois concursos: cada pessoa vai para o grupo do seu edital
+        ato("3", "nomeacao", None, [], [{"nome": "Ana Lima", "edital_concurso": "12/2019"},
+                                        {"nome": "Beatriz Sousa", "siape": "0777", "edital_concurso": "20/2019"}]),
+    ]
+    vincular.agrupar(atos)
+    tab = vincular.montar_tabelas(atos)
+    assert sorted(tab["nomeacoes"]["grupo"]) == ["012/2019", "020/2019", "045/2015"]
+    cruz = tab["aprovados_x_nomeacao"].set_index("nome")
+    assert cruz.loc["ANA LIMA", "metodo_vinculo"] == "exato_grupo"
+    assert cruz.loc["BIA SOUSA", "metodo_vinculo"] == "siape" and bool(cruz.loc["BIA SOUSA", "nomeado_ou_contratado"])
+    assert cruz.loc["CARLOS ANTONIO PEREIRA", "metodo_vinculo"] == "cpf"
+    assert tab["nomeacoes"].set_index("nome").loc["Carlos A. Pereira", "cpf"] == "123.456.789-01"

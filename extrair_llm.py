@@ -48,6 +48,12 @@ class Pessoa(BaseModel):
     classificacao: int | None = Field(None, description="Posição de classificação, se houver")
     modalidade: str | None = Field(None, description="Ampla concorrência, PcD, cota racial etc., se informado")
     documento_ato: str | None = Field(None, description="Para nomeações: nº da portaria; para contratos: nº do contrato")
+    siape: str | None = Field(None, description="Matrícula SIAPE, só os dígitos, se informada")
+    cpf: str | None = Field(None, description="CPF exatamente como no texto, inclusive mascarado (ex.: '***.123.456-**')")
+    nivel_classe: str | None = Field(None, description="Nível de classificação, classe e padrão, ex.: 'Classe D, Padrão 101', "
+                                                       "'Nível E', 'Classe A, Adjunto A, Nível 1'")
+    edital_concurso: str | None = Field(None, description="Edital do concurso/seleção em que esta pessoa foi aprovada, "
+                                                          "formato N/AAAA (o de abertura, se identificável)")
 
 
 class AtoExtraido(BaseModel):
@@ -70,6 +76,10 @@ Regras:
 - publico: TAE (técnico-administrativo em educação), docente_efetivo (magistério superior), docente_substituto, docente_visitante, misto, nao_se_aplica.
 - pessoas: liste TODAS as pessoas aprovadas/classificadas/nomeadas/contratadas que aparecem neste trecho, com cargo, área e classificação quando houver.
   Não liste autoridades que assinam o ato (reitor, pró-reitor).
+  Para cada pessoa, preencha também, quando o texto informar: siape (matrícula, só dígitos), cpf (como aparece,
+  mantendo os asteriscos se vier mascarado), nivel_classe
+  (nível de classificação/classe/padrão do cargo) e edital_concurso (edital do concurso em que ELA foi aprovada;
+  numa portaria com pessoas de concursos diferentes, cada uma recebe o seu).
 - Números de edital no formato N/AAAA (ex.: "Edital nº 12, de 2 de maio de 2019" -> "12/2019").
 {continua}
 IDENTIFICAÇÃO: {identifica}

@@ -51,13 +51,15 @@ Etapas independentes, cada uma num módulo com `executar(...)`, ligadas por um �
    o primeiro que casar vence), `publico_regra` (TAE / docente_efetivo / docente_substituto / docente_visitante /
    misto) e os números de edital (`edital_proprio`, `editais_citados`). O pipeline funciona só com isso, com menos precisão.
 4. **`extrair_llm.py`**: só sobre `relevante=1` sem extração. Saída validada pelo modelo Pydantic `AtoExtraido`
-   (tipo, público, editais, cargos, `pessoas`). Dois provedores com interface `.chamar(prompt) -> AtoExtraido` e
+   (tipo, público, editais, cargos, `pessoas` com nome, SIAPE, CPF, cargo, `nivel_classe`, `edital_concurso`...). Dois provedores com interface `.chamar(prompt) -> AtoExtraido` e
    atributo `.modelo` (Gemini com `response_schema` nativo; OpenRouter via SDK `openai`). Textos acima de
    `LIMITE_CHARS_POR_CHAMADA` são fatiados por linha e mesclados. Resultado ou erro vai para `extracoes`;
    reexecutar continua de onde parou (`--refazer-erros` retenta só os que falharam).
 5. **`vincular.py`**: junta `materias` + `extracoes` (o LLM tem prioridade sobre as regras), agrupa atos em
    "concursos" por union-find sobre números de edital citados juntos (raiz = edital mais antigo, que costuma ser
-   o de abertura) e cruza aprovados × nomeados: nome exato no grupo → fuzzy ≥ `LIMIAR_FUZZY` (92) no grupo →
+   o de abertura). Pessoa com `edital_concurso` vai para o grupo desse edital, sem unir grupos (uma portaria pode
+   nomear gente de concursos diferentes). Cruza aprovados × nomeados: SIAPE (`util.normaliza_siape`) → CPF (`util.cpf_meio`: 6 dígitos do meio, presentes
+   também no CPF mascarado pós-LGPD) + nome fuzzy ≥ `LIMIAR_FUZZY_CPF` → nome exato no grupo → fuzzy ≥ `LIMIAR_FUZZY` (92) no grupo →
    exato em outro grupo (`metodo_vinculo`). Exporta abas `concursos`, `aprovados_x_nomeacao`, `nomeacoes`,
    `aprovados`, `atos`.
 

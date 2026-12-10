@@ -104,3 +104,29 @@ def normaliza_ref(ref: str | None) -> str | None:
     if m := RE_REF_SOLTA.search(ref):
         return _fmt(m.group(1), m.group(2) or m.group(3))
     return None
+
+
+def normaliza_siape(siape: str | int | None) -> str | None:
+    """'1.208.083' / 'SIAPE 1208083' -> '1208083'; zeros à esquerda removidos."""
+    digitos = re.sub(r"\D", "", str(siape or "")).lstrip("0")
+    return digitos or None
+
+
+def normaliza_cpf(cpf: str | None) -> str | None:
+    """Padroniza para 'NNN.NNN.NNN-NN', mantendo '*' onde o DOU mascarou (LGPD): '***.123.456-**'.
+    Se não tiver 11 posições, devolve o texto original sem espaços."""
+    if not cpf or not re.search(r"\d", cpf):
+        return None
+    pos = re.sub(r"[xX]", "*", re.sub(r"[^\d*xX]", "", cpf))
+    if len(pos) != 11:
+        return cpf.strip()
+    return f"{pos[:3]}.{pos[3:6]}.{pos[6:9]}-{pos[9:]}"
+
+
+def cpf_meio(cpf: str | None) -> str | None:
+    """Os 6 dígitos do meio, que aparecem tanto no CPF completo quanto no mascarado: chave de comparação."""
+    c = normaliza_cpf(cpf)
+    if not c or len(c) != 14:
+        return None
+    meio = c[4:7] + c[8:11]
+    return meio if meio.isdigit() else None
