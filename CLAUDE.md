@@ -23,7 +23,7 @@ uv run pipeline.py baixar      --de 2014-03 --ate 2014-03   # ZIPs da Base de Da
 uv run pipeline.py baixar      --fonte inlabs --de 2026-11  # ZIPs diários do INLABS (login no .env, só ~4 meses)
 uv run pipeline.py filtrar     --de 2014-03 --ate 2014-03   # ZIPs -> SQLite (só matérias da UFCA)
 uv run pipeline.py classificar [--refazer]                  # regras/regex, sem LLM
-uv run pipeline.py extrair     --publico TAE --limite 20 [--provedor gemini|openrouter] [--modelo X] [--refazer-erros]
+uv run pipeline.py extrair     --publico TAE --limite 20 [--provedor gemini|openrouter] [--modelo X] [--refazer-erros | --refazer]
 uv run pipeline.py vincular    [--publico TAE]              # -> saida/ufca_concursos[_TAE].xlsx
 uv run pipeline.py tudo        --de 2014-01                 # baixar→filtrar ano a ano (apaga ZIPs) + classificar
 ```
@@ -51,13 +51,15 @@ Etapas independentes, cada uma num módulo com `executar(...)`, ligadas por um �
    o primeiro que casar vence), `publico_regra` (TAE / docente_efetivo / docente_substituto / docente_visitante /
    misto) e os números de edital (`edital_proprio`, `editais_citados`). O pipeline funciona só com isso, com menos precisão.
 4. **`extrair_llm.py`**: só sobre `relevante=1` sem extração. Saída validada pelo modelo Pydantic `AtoExtraido`
-   (tipo, público, editais, cargos, `pessoas` com nome, SIAPE, CPF, cargo, `nivel_classe`, `edital_concurso`...). Dois provedores com interface `.chamar(prompt) -> AtoExtraido` e
+   (tipo, público, editais, cargos, `pessoas` com nome, SIAPE, CPF, cargo, `nivel_classe`, `edital_concurso`, `edital_homologacao`...). Dois provedores com interface `.chamar(prompt) -> AtoExtraido` e
    atributo `.modelo` (Gemini com `response_schema` nativo; OpenRouter via SDK `openai`). Textos acima de
    `LIMITE_CHARS_POR_CHAMADA` são fatiados por linha e mesclados. Resultado ou erro vai para `extracoes`;
-   reexecutar continua de onde parou (`--refazer-erros` retenta só os que falharam).
+   reexecutar continua de onde parou (`--refazer-erros` retenta só os que falharam; `--refazer` reextrai tudo,
+   necessário depois de mudar `PROMPT` ou `Pessoa`). O Gemini às vezes devolve 503 (alta demanda): basta `--refazer-erros`.
 5. **`vincular.py`**: junta `materias` + `extracoes` (o LLM tem prioridade sobre as regras), agrupa atos em
    "concursos" por union-find sobre números de edital citados juntos (raiz = edital mais antigo, que costuma ser
-   o de abertura). Pessoa com `edital_concurso` vai para o grupo desse edital, sem unir grupos (uma portaria pode
+   o de abertura). Atos de nomeação não unem grupos; pessoa com `edital_concurso` (ou `edital_homologacao`, pois a abertura
+   costuma vir sem ano) vai para o grupo desse edital, sem unir grupos (uma portaria pode
    nomear gente de concursos diferentes). Cruza aprovados × nomeados: SIAPE (`util.normaliza_siape`) → CPF (`util.cpf_meio`: 6 dígitos do meio, presentes
    também no CPF mascarado pós-LGPD) + nome fuzzy ≥ `LIMIAR_FUZZY_CPF` → nome exato no grupo → fuzzy ≥ `LIMIAR_FUZZY` (92) no grupo →
    exato em outro grupo (`metodo_vinculo`). Exporta abas `concursos`, `aprovados_x_nomeacao`, `nomeacoes`,

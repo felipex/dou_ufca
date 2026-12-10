@@ -91,6 +91,7 @@ Para escolher o provedor ou o modelo numa execução, sem mexer no `.env`:
 uv run pipeline.py extrair --provedor openrouter
 uv run pipeline.py extrair --provedor gemini --modelo models/gemini-3.5-flash-lite
 uv run pipeline.py extrair --refazer-erros --provedor openrouter   # só os que falharam
+uv run pipeline.py extrair --refazer                              # tudo de novo (após mudar prompt/esquema)
 ```
 
 - **Gemini direto** é o padrão recomendado: um intermediário a menos e saída JSON com schema nativa.
@@ -124,7 +125,8 @@ paralelo. Se o Claude Code lesse cada ato, o limite de uso do plano acabaria rá
 | concursos | um grupo por concurso: edital de abertura, homologações, cargos, nº aprovados, nº nomeados |
 | aprovados_x_nomeacao | cada aprovado, se foi nomeado/contratado, data e link do ato, se foi tornado sem efeito |
 
-Cada pessoa traz nome, SIAPE, CPF (como publicado, inclusive mascarado), cargo, nível/classe, edital do concurso, área/lotação, classificação, modalidade
+Cada pessoa traz nome, SIAPE, CPF (como publicado, inclusive mascarado), cargo, nível/classe, editais de abertura
+e de homologação do concurso, área/lotação, classificação, modalidade
 de concorrência e nº da portaria/contrato, quando o ato informa.
 | nomeacoes | todas as nomeações/contratações extraídas (inclui aproveitamento de outras IFES) |
 | aprovados | todas as pessoas de resultados/homologações |
@@ -140,7 +142,8 @@ de concorrência e nº da portaria/contrato, quando o ato informa.
   Confira grupos com `n_atos` alto ou públicos misturados.
 - **Vínculo**: matrícula SIAPE (quando o aprovado já é servidor) → CPF (os 6 dígitos do meio, que aparecem
   mesmo no CPF mascarado) + nome parecido (≥ 70) → nome exato no grupo → fuzzy (≥ 92) no grupo →
-  exato em outro grupo. Quem tem o edital do próprio concurso informado no ato (`edital_concurso`) vai para o grupo desse edital. A coluna
+  exato em outro grupo. Quem tem o edital do próprio concurso informado no ato (`edital_concurso`, ou `edital_homologacao` quando a
+  abertura vem sem ano) vai para o grupo desse edital. Portarias de nomeação não fundem grupos. A coluna
   `metodo_vinculo` diz qual foi usado; revise os `fuzzy_grupo` e `exato_outro_grupo`.
 - **Dados pessoais**: SIAPE e CPF vão para o SQLite e para a planilha. `dados/` e `saida/` ficam fora do git;
   trate esses arquivos conforme a LGPD antes de compartilhar.

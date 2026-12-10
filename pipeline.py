@@ -48,6 +48,7 @@ def main():
     p.add_argument("--limite", type=int)
     p.add_argument("--workers", type=int, default=config.EXTRAIR_WORKERS)
     p.add_argument("--refazer-erros", action="store_true")
+    p.add_argument("--refazer", action="store_true", help="extrai de novo também o que já foi extraído")
 
     p = sub.add_parser("vincular")
     p.add_argument("--publico")
@@ -76,7 +77,7 @@ def main():
     elif a.cmd == "extrair":
         import extrair_llm
         extrair_llm.executar(a.provedor, a.modelo, a.publico, de if a.de else None, ate if a.ate else None,
-                             a.limite, a.workers, a.refazer_erros)
+                             a.limite, a.workers, a.refazer_erros, refazer=a.refazer)
     elif a.cmd == "vincular":
         import vincular; vincular.executar(publico=a.publico)
     elif a.cmd == "tudo":

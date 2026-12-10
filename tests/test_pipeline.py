@@ -212,3 +212,31 @@ def test_vinculo_por_edital_da_pessoa_e_siape():
     assert cruz.loc["BIA SOUSA", "metodo_vinculo"] == "siape" and bool(cruz.loc["BIA SOUSA", "nomeado_ou_contratado"])
     assert cruz.loc["CARLOS ANTONIO PEREIRA", "metodo_vinculo"] == "cpf"
     assert tab["nomeacoes"].set_index("nome").loc["Carlos A. Pereira", "cpf"] == "123.456.789-01"
+
+
+def test_selecao_de_alunos_nao_e_concurso():
+    pos = ("O Colegiado do Programa de Pós-Graduação torna público o processo seletivo para o Exame de Seleção "
+           "de Candidatos ao Mestrado e Doutorado. Vagas: 10. Corpo docente do programa...")
+    assert classificar.classificar("EDITAL DE SELEÇÃO Nº 2", "", pos, "Edital")["relevante"] == 0
+    subst = "Processo seletivo simplificado para professor substituto do curso de Mestrado em ..."
+    assert classificar.classificar("EDITAL Nº 58/2026", "", subst, "Edital")["relevante"] == 1
+
+
+def test_portaria_com_varios_concursos_nao_funde_grupos():
+    def ato(chave, tipo, proprio, refs, pessoas=()):
+        return {"chave": chave, "data_pub": "2026-08-1" + chave, "secao": "DO3", "identifica": chave, "url_pdf": "",
+                "emissor_ufca": 1, "tipo_ato": tipo, "publico": "TAE", "edital_proprio": proprio, "refs": refs,
+                "cargos": [], "vagas_total": None, "pessoas": list(pessoas), "resumo": "", "extraido_llm": True}
+
+    atos = [
+        ato("1", "homologacao_resultado", "044/2026", ["001/2025"]),
+        ato("2", "homologacao_resultado", "045/2026", ["002/2025"]),
+        ato("3", "nomeacao", None, ["001/2025", "044/2026", "002/2025", "045/2026"],
+            [{"nome": "A", "edital_concurso": "44/2026"}, {"nome": "B", "edital_concurso": "02/2025"},
+             # abertura sem ano (vazio) -> usa a homologação
+             {"nome": "C", "edital_concurso": None, "edital_homologacao": "Edital n. 45/2026/UFCA"}]),
+    ]
+    vincular.agrupar(atos)
+    assert atos[0]["grupo"] == "001/2025" and atos[1]["grupo"] == "002/2025"  # não fundiu
+    assert atos[2]["grupo"] is None
+    assert [p["_grupo"] for p in atos[2]["pessoas"]] == ["001/2025", "002/2025", "002/2025"]

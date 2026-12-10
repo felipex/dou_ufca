@@ -1,8 +1,9 @@
 """Liga edital de abertura → homologação → nomeação e exporta planilha/CSV.
 
 Agrupamento: todo edital citado junto com outro na mesma matéria vai para o mesmo
-"concurso" (union-find). Ex.: a homologação 030/2019 cita o 012/2019; a portaria de
-nomeação cita os dois → os três atos caem no mesmo grupo.
+"concurso" (union-find). Ex.: a homologação 030/2019 cita o 012/2019 → mesmo grupo.
+Atos de nomeação/contratação não unem grupos (uma portaria junta vários concursos):
+cada nomeado vai para o grupo do seu edital_concurso (ou edital_homologacao), ou do edital citado se houver só um.
 
 Cruzamento aprovado × nomeado: matrícula SIAPE, se o aprovado já tiver; CPF (dígitos do meio)
 + nome parecido; senão nome normalizado (sem acento, maiúsculas) dentro do
@@ -75,17 +76,25 @@ def agrupar(atos: list[dict]) -> None:
         nos = ([a["edital_proprio"]] if a["edital_proprio"] else []) + a["refs"]
         for n in nos:
             uf.achar(n)
+        # Portarias de nomeação costumam juntar aprovados de vários concursos (ex.: 25 nomeações citando
+        # 7 editais): unir seria fundir concursos distintos. A ligação abertura -> homologação vem dos editais.
+        if a["tipo_ato"] in TIPOS_NOMEACAO:
+            continue
         for n in nos[1:]:
             uf.unir(nos[0], n)
     for a in atos:
         nos = ([a["edital_proprio"]] if a["edital_proprio"] else []) + a["refs"]
         a["grupo"] = uf.achar(nos[0]) if nos else None
+        if a["tipo_ato"] in TIPOS_NOMEACAO and len({uf.achar(n) for n in nos}) > 1:
+            a["grupo"] = None  # cita vários concursos: o grupo é decidido por pessoa (edital_concurso)
     # pessoa com edital próprio informado vai para o grupo desse edital, se ele aparece em algum ato
     # (sem unir grupos: uma portaria pode nomear gente de concursos diferentes)
     for a in atos:
         for p in a["pessoas"]:
-            ref = normaliza_ref(p.get("edital_concurso"))
-            p["_grupo"] = uf.achar(ref) if ref and ref in uf.pai else a["grupo"]
+            # abertura primeiro; se vier sem ano (ou fora da base), o edital de homologação
+            refs = [r for r in (normaliza_ref(p.get("edital_concurso")), normaliza_ref(p.get("edital_homologacao")))
+                    if r and r in uf.pai]
+            p["_grupo"] = uf.achar(refs[0]) if refs else a["grupo"]
 
 
 def montar_tabelas(atos: list[dict]) -> dict[str, pd.DataFrame]:
@@ -99,7 +108,8 @@ def montar_tabelas(atos: list[dict]) -> dict[str, pd.DataFrame]:
             linha = {
                 "grupo": p.get("_grupo", a["grupo"]), "nome": p.get("nome"), "nome_norm": normaliza_nome(p.get("nome")),
                 "siape": normaliza_siape(p.get("siape")), "cpf": normaliza_cpf(p.get("cpf")), "cargo": p.get("cargo"), "nivel_classe": p.get("nivel_classe"),
-                "edital_concurso": normaliza_ref(p.get("edital_concurso")), "area_ou_lotacao": p.get("area_ou_lotacao"),
+                "edital_concurso": normaliza_ref(p.get("edital_concurso")),
+                "edital_homologacao": normaliza_ref(p.get("edital_homologacao")), "area_ou_lotacao": p.get("area_ou_lotacao"),
                 "classificacao": p.get("classificacao"), "modalidade": p.get("modalidade"),
                 "publico": a["publico"], "data_pub": a["data_pub"], "ato": a["identifica"],
                 "url_pdf": a["url_pdf"], "chave": a["chave"],

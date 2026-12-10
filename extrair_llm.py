@@ -52,8 +52,9 @@ class Pessoa(BaseModel):
     cpf: str | None = Field(None, description="CPF exatamente como no texto, inclusive mascarado (ex.: '***.123.456-**')")
     nivel_classe: str | None = Field(None, description="Nível de classificação, classe e padrão, ex.: 'Classe D, Padrão 101', "
                                                        "'Nível E', 'Classe A, Adjunto A, Nível 1'")
-    edital_concurso: str | None = Field(None, description="Edital do concurso/seleção em que esta pessoa foi aprovada, "
-                                                          "formato N/AAAA (o de abertura, se identificável)")
+    edital_concurso: str | None = Field(None, description="Edital de abertura/inscrição do concurso em que esta pessoa foi "
+                                                          "aprovada, formato N/AAAA. Se o texto não trouxer o ano, deixe vazio")
+    edital_homologacao: str | None = Field(None, description="Edital que homologou o resultado desse concurso, formato N/AAAA")
 
 
 class AtoExtraido(BaseModel):
@@ -75,11 +76,14 @@ Regras:
   contratacao_substituto (extrato de contrato de professor substituto/visitante, Lei 8.745/93), outro.
 - publico: TAE (técnico-administrativo em educação), docente_efetivo (magistério superior), docente_substituto, docente_visitante, misto, nao_se_aplica.
 - pessoas: liste TODAS as pessoas aprovadas/classificadas/nomeadas/contratadas que aparecem neste trecho, com cargo, área e classificação quando houver.
-  Não liste autoridades que assinam o ato (reitor, pró-reitor).
+  Não liste autoridades que assinam o ato (reitor, pró-reitor), nem pessoas citadas por outro motivo: vacância,
+  exoneração, aposentadoria, falecimento, redistribuição ou ocupante anterior da vaga.
   Para cada pessoa, preencha também, quando o texto informar: siape (matrícula, só dígitos), cpf (como aparece,
   mantendo os asteriscos se vier mascarado), nivel_classe
-  (nível de classificação/classe/padrão do cargo) e edital_concurso (edital do concurso em que ELA foi aprovada;
-  numa portaria com pessoas de concursos diferentes, cada uma recebe o seu).
+  (nível de classificação/classe/padrão do cargo), edital_concurso (edital de abertura/inscrição do concurso em que
+  ELA foi aprovada) e edital_homologacao (edital que homologou esse resultado). Numa portaria com pessoas de
+  concursos diferentes, cada uma recebe os seus.
+- Nunca invente o ano de um edital: "Edital n. 1/UFCA/CCV/UFC" (sem ano) -> deixe o campo vazio.
 - Números de edital no formato N/AAAA (ex.: "Edital nº 12, de 2 de maio de 2019" -> "12/2019").
 {continua}
 IDENTIFICAÇÃO: {identifica}
@@ -186,14 +190,17 @@ def extrair_materia(provedor, linha, tentativas: int = 4) -> AtoExtraido:
 
 
 def executar(provedor_nome=config.LLM_PROVEDOR, modelo=None, publico=None, de=None, ate=None,
-             limite=None, workers=config.EXTRAIR_WORKERS, refazer_erros=False, db_path=None, provedor=None):
+             limite=None, workers=config.EXTRAIR_WORKERS, refazer_erros=False, db_path=None, provedor=None,
+             refazer=False):
     """publico: filtra por classificação de regras ('TAE', 'docente' = efetivo+substituto+visitante, ...)."""
     con = conectar(db_path)
     provedor = provedor or criar_provedor(provedor_nome, modelo)
     nome_modelo = getattr(provedor, "modelo", provedor_nome)
     where = ["m.relevante = 1"]
     params: list = []
-    if refazer_erros:
+    if refazer:
+        pass  # todas as matérias do filtro, inclusive as já extraídas (ex.: depois de mudar o prompt/esquema)
+    elif refazer_erros:
         where.append("(e.chave IS NULL OR e.erro IS NOT NULL)")
     else:
         where.append("e.chave IS NULL")

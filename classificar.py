@@ -25,6 +25,16 @@ RE_COMISSAO = re.compile(
     r"fun[çc][ãa]o\s+(?:gratificada|comissionada)",
     I,
 )
+# Seleção de alunos (mestrado, doutorado, residência...) também é "processo seletivo", mas não é de pessoal.
+RE_SELECAO_ALUNOS = re.compile(
+    r"mestrado|doutorado|p[óo]s-gradua[çc][ãa]o|discentes?|resid[êe]ncia\s+(?:m[ée]dica|multiprofissional)|"
+    r"monitoria|alunos?\s+(?:regulares|especiais)",
+    I,
+)
+RE_SINAL_PESSOAL = re.compile(
+    r"professor|\bcargo|concurso\s+p[úu]blico|\bservidor|\bnomear\b|magist[ée]rio|8\.745|t[ée]cnico[s]?[- ]administrativ",
+    I,
+)
 RE_SINAL_CONCURSO = re.compile(
     r"concurso\s+p[úu]blico|processo\s+seletivo\s+(?:simplificado|p[úu]blico)|classificad[oa]|habilitad[oa]|"
     r"aprovad[oa]|\bedital\b|8\.745|aproveitamento\s+de\s+candidat|professor(?:es)?\s+(?:substitut|visitante)",
@@ -62,6 +72,8 @@ def classificar(identifica: str, ementa: str, texto: str, tipo_artigo: str) -> d
     if relevante and RE_DESCARTE.search(corpo[:600]) and not re.search(r"concurso|seletivo|nomear", corpo, I):
         relevante = False
     if relevante and RE_COMISSAO.search(corpo) and not RE_SINAL_CONCURSO.search(corpo):
+        relevante = False
+    if relevante and RE_SELECAO_ALUNOS.search(corpo[:1500]) and not RE_SINAL_PESSOAL.search(corpo):
         relevante = False
     tipo = next((t for t, rx in TIPOS if rx.search(corpo)), "outro") if relevante else None
     achados = [k for k, rx in PUBLICOS.items() if rx.search(corpo)]

@@ -190,7 +190,7 @@ def executar_inlabs(de, ate, secoes, destino: Path = config.DIR_ZIPS, sessao: re
     limite = (hoje.year * 12 + hoje.month - 1) - config.INLABS_MESES_DISPONIVEIS
     if de[0] * 12 + de[1] - 1 < limite:
         print(f"  aviso: o INLABS só guarda os últimos ~{config.INLABS_MESES_DISPONIVEIS} meses; "
-              "dias mais antigos devem voltar 404. Para eles use a Base de Dados mensal (--fonte base).")
+              "dias mais antigos aparecem sem arquivos. Para eles use a Base de Dados mensal (--fonte base).")
     destino.mkdir(parents=True, exist_ok=True)
     sessao = sessao or requests.Session()
     inlabs_login(sessao, config.INLABS_EMAIL if email is None else email,
@@ -216,4 +216,5 @@ def executar_inlabs(de, ate, secoes, destino: Path = config.DIR_ZIPS, sessao: re
                 falhas += 1
             time.sleep(0.3)
         time.sleep(0.3)
-    print(f"INLABS: {ok} arquivos, {sem_edicao} dias sem edição, {falhas} falhas.")
+    print(f"INLABS: {ok} arquivos, {sem_edicao} dias sem arquivos (sem edição ou fora dos ~4 meses guardados), "
+          f"{falhas} falhas.")
