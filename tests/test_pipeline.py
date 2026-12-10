@@ -7,6 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import baixar
 import classificar
 import extrair_llm
 import filtrar
@@ -108,3 +109,66 @@ def test_fatiamento():
     texto = "\n".join(f"{i}º FULANO {i}" for i in range(1, 5000))
     partes = extrair_llm.fatiar(texto, limite=10_000)
     assert len(partes) > 1 and all(len(p) < 13_000 for p in partes)
+
+
+class SessaoInlabsFalsa:
+    """Imita o INLABS: login põe o cookie; a página do dia lista os ZIPs; dia 3 devolve HTML no DO2."""
+    LISTAS = {"2026-11-01": [], "2026-11-02": ["2026-11-02-DO1.zip", "2026-11-02-DO3.zip"],
+              "2026-11-03": ["2026-11-03-DO2.zip", "2026-11-03-DO2E.zip"]}
+
+    class Resp:
+        def __init__(self, status, corpo=b"", tipo="application/zip"):
+            self.status_code, self._corpo, self.headers = status, corpo, {"Content-Type": tipo}
+            self.text = corpo.decode("utf-8", "ignore")
+
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                raise baixar.requests.HTTPError(str(self.status_code))
+
+        def iter_content(self, _n):
+            yield self._corpo
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def __init__(self):
+        self.cookies, self.downloads = {}, []
+
+    def post(self, url, data, headers, timeout):
+        assert data == {"email": "a@b.c", "password": "x"}
+        self.cookies["inlabs_session_cookie"] = "abc"
+        return self.Resp(200, b"ok", "text/html")
+
+    def get(self, url, params, headers, timeout, stream=False):
+        assert headers["origem"] == "736372697074"
+        if "dl" not in params:
+            links = "".join(f'<a href="?p={params["p"]}&dl={n}">{n}</a>' for n in self.LISTAS[params["p"]])
+            return self.Resp(200, f"<html>Sair {links}</html>".encode(), "text/html")
+        self.downloads.append(params["dl"])
+        if params["dl"] == "2026-11-03-DO2.zip":
+            return self.Resp(200, b"<html>Request Rejected</html>", "text/html")
+        return self.Resp(200, b"PK\x03\x04conteudo")
+
+
+def test_inlabs(tmp_path):
+    from datetime import date
+    s = SessaoInlabsFalsa()
+    baixar.executar_inlabs((2026, 11), (2026, 11), ("S02", "S03"), destino=tmp_path, sessao=s,
+                           email="a@b.c", senha="x", hoje=date(2026, 11, 3))
+    # só baixa o que a lista do dia oferece, nas seções pedidas (DO1 fica de fora), e não passa de "hoje"
+    assert s.downloads == ["2026-11-02-DO3.zip", "2026-11-03-DO2.zip", "2026-11-03-DO2E.zip"]
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["2026-11-02-DO3.zip", "2026-11-03-DO2E.zip"]
+    assert info_arquivo("2026-11-02-DO3E.zip") == ("S03", 2026, 11)
+
+
+def test_nomeacao_cargo_em_comissao_nao_e_concurso():
+    comissao = ("Art. 1º Nomear a servidora FULANA, matrícula SIAPE: 1, para exercer o cargo de Coordenadora da "
+                "Coordenadoria de Concursos e Processos Seletivos (CCPS), código CD-04.")
+    assert classificar.classificar("PORTARIA Nº 372", "", comissao, "Portaria")["relevante"] == 0
+    concurso = ("Nomear FULANA, habilitada em concurso público, Edital nº 12/2019, para o cargo de Assistente em "
+                "Administração. Designar BELTRANO para a função de Chefe, código FG-01.")
+    c = classificar.classificar("PORTARIA Nº 500", "", concurso, "Portaria")
+    assert c["relevante"] == 1 and c["tipo_ato_regra"] == "nomeacao"

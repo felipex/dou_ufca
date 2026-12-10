@@ -24,6 +24,15 @@ PERIODO_PADRAO = ("2014-01", None)  # None = até o mês atual
 # Página oficial da "Base de Dados de Publicações do DOU" (XML mensal por seção)
 PAGINA_BASE_DADOS = "https://www.in.gov.br/acesso-a-informacao/dados-abertos/base-de-dados"
 
+# INLABS: ZIPs diários (AAAA-MM-DD-DO3.zip), exige cadastro gratuito em inlabs.in.gov.br.
+# Só guarda os últimos ~4 meses; períodos anteriores ficam na Base de Dados mensal.
+INLABS_EMAIL = os.environ.get("INLABS_EMAIL") or ""
+INLABS_SENHA = os.environ.get("INLABS_SENHA") or ""
+INLABS_URL_LOGIN = "https://inlabs.in.gov.br/logar.php"
+INLABS_URL_DOWNLOAD = "https://inlabs.in.gov.br/index.php"
+INLABS_MESES_DISPONIVEIS = 4
+INLABS_EDICOES_EXTRAS = True  # baixa também as edições extras (DO2E, DO3E)
+
 # Como reconhecer a UFCA. O 1º padrão (no campo artCategory) indica que a UFCA é a emissora.
 PADRAO_ORGAO = r"universidade\s+federal\s+do\s+cariri"
 PADRAO_TEXTO = r"universidade\s+federal\s+do\s+cariri|\bUFCA\b"

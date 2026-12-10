@@ -49,6 +49,7 @@ Preencha o `.env`:
 | `OPENROUTER_API_KEY` | chave do OpenRouter | — |
 | `OPENROUTER_MODEL` | modelo no OpenRouter | `google/gemini-2.5-flash` |
 | `EXTRAIR_WORKERS` | chamadas ao LLM em paralelo (baixe se der erro 429) | `4` |
+| `INLABS_EMAIL` / `INLABS_SENHA` | login do INLABS, só para `baixar --fonte inlabs` | — |
 
 Só a chave do provedor que você for usar é obrigatória. Uma variável exportada no terminal tem
 prioridade sobre o `.env`, e uma opção na linha de comando tem prioridade sobre as duas.
@@ -61,6 +62,15 @@ prioridade sobre o `.env`, e uma opção na linha de comando tem prioridade sobr
 uv run pipeline.py baixar  --de 2014-03 --ate 2014-03     # teste: 1 mês
 uv run pipeline.py filtrar --de 2014-03 --ate 2014-03
 uv run pipeline.py tudo    --de 2014-01                   # tudo: ano a ano, apagando os ZIPs
+```
+
+**Fonte alternativa: INLABS.** Para meses recentes dá para baixar os ZIPs **diários** do
+[INLABS](https://inlabs.in.gov.br) (cadastro gratuito; preencha `INLABS_EMAIL`/`INLABS_SENHA` no `.env`).
+O INLABS só guarda os **últimos ~4 meses**; para períodos anteriores, a única fonte é a Base de Dados mensal.
+
+```bash
+uv run pipeline.py baixar --fonte inlabs --de 2026-11 --ate 2026-11   # DO2, DO3 e extras (DO2E, DO3E)
+uv run pipeline.py filtrar --de 2026-11 --ate 2026-11
 ```
 
 Se o download automático não encontrar os links (o portal muda o HTML de vez em quando), baixe os ZIPs

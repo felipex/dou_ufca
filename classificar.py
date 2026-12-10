@@ -18,6 +18,18 @@ RE_RELEVANTE = re.compile(
     I,
 )
 RE_DESCARTE = re.compile(r"preg[ãa]o|licita[çc][ãa]o|dispensa\s+de|inexigibilidade|ata\s+de\s+registro", I)
+# "Nomear ... para o cargo de Coordenador..., código CD-04" é cargo em comissão/função, não concurso.
+# Só descarta se não houver nenhum sinal de concurso (a matéria pode juntar várias portarias).
+RE_COMISSAO = re.compile(
+    r"\b(?:CD|FG|FCC|FUC|CCE|FCE)\s*-\s*\d|cargo\s+de\s+dire[çc][ãa]o|cargo\s+em\s+comiss[ãa]o|"
+    r"fun[çc][ãa]o\s+(?:gratificada|comissionada)",
+    I,
+)
+RE_SINAL_CONCURSO = re.compile(
+    r"concurso\s+p[úu]blico|processo\s+seletivo\s+(?:simplificado|p[úu]blico)|classificad[oa]|habilitad[oa]|"
+    r"aprovad[oa]|\bedital\b|8\.745|aproveitamento\s+de\s+candidat|professor(?:es)?\s+(?:substitut|visitante)",
+    I,
+)
 
 # ordem importa: o primeiro que casar vence
 TIPOS = [
@@ -48,6 +60,8 @@ def classificar(identifica: str, ementa: str, texto: str, tipo_artigo: str) -> d
     corpo = f"{identifica}\n{ementa}\n{texto}"
     relevante = bool(RE_RELEVANTE.search(corpo))
     if relevante and RE_DESCARTE.search(corpo[:600]) and not re.search(r"concurso|seletivo|nomear", corpo, I):
+        relevante = False
+    if relevante and RE_COMISSAO.search(corpo) and not RE_SINAL_CONCURSO.search(corpo):
         relevante = False
     tipo = next((t for t, rx in TIPOS if rx.search(corpo)), "outro") if relevante else None
     achados = [k for k, rx in PUBLICOS.items() if rx.search(corpo)]

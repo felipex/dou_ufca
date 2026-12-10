@@ -1,6 +1,7 @@
 """CLI do pipeline. Exemplos:
 
   uv run pipeline.py baixar   --de 2014-01 --ate 2014-12
+  uv run pipeline.py baixar   --fonte inlabs --de 2026-11 --ate 2026-11          # ZIPs diários (login no .env)
   uv run pipeline.py filtrar  --de 2014-01 --apagar-zips
   uv run pipeline.py classificar
   uv run pipeline.py extrair  --publico TAE --limite 20                       # teste pequeno (provedor do .env)
@@ -23,7 +24,11 @@ def main():
         p.add_argument("--de", default=config.PERIODO_PADRAO[0], help="AAAA-MM (padrão 2014-01)")
         p.add_argument("--ate", default=None, help="AAAA-MM (padrão: mês atual)")
 
-    p = sub.add_parser("baixar"); periodo(p)
+    def fonte(p):
+        p.add_argument("--fonte", choices=["base", "inlabs"], default="base",
+                       help="base = ZIPs mensais da Base de Dados (padrão); inlabs = ZIPs diários, últimos ~4 meses")
+
+    p = sub.add_parser("baixar"); periodo(p); fonte(p)
     p.add_argument("--secoes", nargs="+", default=list(config.SECOES_PADRAO))
     p.add_argument("--links", help="arquivo .txt com URLs dos ZIPs (uma por linha)")
 
@@ -47,7 +52,7 @@ def main():
     p = sub.add_parser("vincular")
     p.add_argument("--publico")
 
-    p = sub.add_parser("tudo"); periodo(p)
+    p = sub.add_parser("tudo"); periodo(p); fonte(p)
     p.add_argument("--secoes", nargs="+", default=list(config.SECOES_PADRAO))
     p.add_argument("--manter-zips", action="store_true")
 
@@ -58,7 +63,11 @@ def main():
     secoes = tuple(s.upper() for s in getattr(a, "secoes", config.SECOES_PADRAO))
 
     if a.cmd == "baixar":
-        import baixar; baixar.executar(de, ate, secoes, a.links)
+        import baixar
+        if a.fonte == "inlabs":
+            baixar.executar_inlabs(de, ate, secoes)
+        else:
+            baixar.executar(de, ate, secoes, a.links)
     elif a.cmd == "filtrar":
         import filtrar; from pathlib import Path
         filtrar.executar(de, ate, secoes, Path(a.origem), apagar_zips=a.apagar_zips)
@@ -76,7 +85,10 @@ def main():
         for ano in range(de[0], ate[0] + 1):
             d, t = max(de, (ano, 1)), min(ate, (ano, 12))
             print(f"=== {ano} ===")
-            baixar.executar(d, t, secoes)
+            if a.fonte == "inlabs":
+                baixar.executar_inlabs(d, t, secoes)
+            else:
+                baixar.executar(d, t, secoes)
             filtrar.executar(d, t, secoes, apagar_zips=not a.manter_zips)
         classificar.executar()
 

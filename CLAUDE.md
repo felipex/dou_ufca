@@ -20,6 +20,7 @@ uv run pytest -q                                           # todos os testes (XM
 uv run pytest -q tests/test_pipeline.py::test_ponta_a_ponta # um teste
 
 uv run pipeline.py baixar      --de 2014-03 --ate 2014-03   # ZIPs da Base de Dados do DOU -> dados/zips/
+uv run pipeline.py baixar      --fonte inlabs --de 2026-11  # ZIPs diários do INLABS (login no .env, só ~4 meses)
 uv run pipeline.py filtrar     --de 2014-03 --ate 2014-03   # ZIPs -> SQLite (só matérias da UFCA)
 uv run pipeline.py classificar [--refazer]                  # regras/regex, sem LLM
 uv run pipeline.py extrair     --publico TAE --limite 20 [--provedor gemini|openrouter] [--modelo X] [--refazer-erros]
@@ -38,6 +39,10 @@ Etapas independentes, cada uma num módulo com `executar(...)`, ligadas por um �
 1. **`baixar.py`**: raspa a página de dados abertos do in.gov.br (`config.PAGINA_BASE_DADOS`) atrás dos ZIPs
    mensais `S02MMAAAA.zip`/`S03MMAAAA.zip`; se houver várias versões ("_Atualizado..."), fica a mais recente.
    Seção 2 = portarias de nomeação/"tornar sem efeito"; Seção 3 = editais, homologações, extratos de contrato.
+   `--fonte inlabs` (`executar_inlabs`) loga no INLABS com `INLABS_EMAIL`/`INLABS_SENHA` e baixa dia a dia
+   `AAAA-MM-DD-DO{2,3}[E].zip`. Arquivo inexistente não dá 404 (vem HTML ou "Request Rejected" do firewall), por
+   isso `inlabs_listar_dia` lê antes a página do dia (`index.php?p=AAAA-MM-DD`) e só baixa o que ela lista.
+   O INLABS só guarda os últimos ~4 meses.
 2. **`filtrar.py`**: varre os XMLs dos ZIPs com pré-filtro em bytes (`BYTES_PREFILTRO`) antes de parsear com lxml;
    guarda na tabela `materias` as que mencionam a UFCA (`emissor_ufca=1` quando `artCategory` é da UFCA).
    `arquivos_processados` evita reprocessar ZIPs. Também aceita ZIPs diários do INLABS (`AAAA-MM-DD-DO3.zip`);
@@ -73,5 +78,7 @@ todo o vínculo edital → homologação → nomeação.
 - Números de edital colidem entre unidades (ex.: 5/2019 da PROGEP e da PROGRAD), o que pode fundir concursos
   distintos num grupo.
 - Substitutos/visitantes não são nomeados: o equivalente é o extrato de contrato (Seção 3), nem sempre publicado por pessoa.
+- Em dez/2026 todo o domínio in.gov.br redirecionava (302) para a home da Imprensa Nacional no gov.br, inclusive
+  no navegador; com isso o `baixar` padrão não acha nenhum ZIP. Para meses recentes, use `--fonte inlabs`.
 - O HTML da página de download muda às vezes; nesse caso os ZIPs podem ser postos à mão em `dados/zips/`
   ou passados via `baixar --links arquivo.txt`.
